@@ -18,6 +18,10 @@ interface CapturedRequest {
   form?: {
     model: string | null
     prompt: string | null
+    quality: string | null
+    size: string | null
+    imageSize: string | null
+    aspectRatio: string | null
     imageName: string | null
     imageType: string | null
     imageBytes: number[]
@@ -83,6 +87,10 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
         item.form = {
           model: form.get('model')?.toString() ?? null,
           prompt: form.get('prompt')?.toString() ?? null,
+          quality: form.get('quality')?.toString() ?? null,
+          size: form.get('size')?.toString() ?? null,
+          imageSize: form.get('image_size')?.toString() ?? null,
+          aspectRatio: form.get('aspect_ratio')?.toString() ?? null,
           imageName: image instanceof File ? image.name : null,
           imageType: image instanceof File ? image.type : null,
           imageBytes: image instanceof File ? [...new Uint8Array(await image.arrayBuffer())] : [],
@@ -153,6 +161,10 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
     form.set('image', new File([Uint8Array.from(imageBytes)], 'input.png', { type: 'image/png' }))
     form.set('model', 'client-image-model')
     form.set('prompt', 'make it blue')
+    form.set('quality', 'high')
+    form.set('size', '2048x1152')
+    form.set('image_size', '2K')
+    form.set('aspect_ratio', '16:9')
 
     const response = await fetch(`http://127.0.0.1:${PROXY_PORT}/amztracker/v1/images/edits`, {
       method: 'POST',
@@ -168,6 +180,10 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
     assert.deepStrictEqual(captured[0].form, {
       model: 'upstream-image-model',
       prompt: 'make it blue',
+      quality: 'high',
+      size: '2048x1152',
+      imageSize: '2K',
+      aspectRatio: '16:9',
       imageName: 'input.png',
       imageType: 'image/png',
       imageBytes,
@@ -211,6 +227,9 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
         model: 'client-image-model',
         prompt: 'preserve the product',
         quality: 'high',
+        size: '2048x1152',
+        image_size: '2K',
+        aspect_ratio: '16:9',
         image_url: ['https://cdn.example.test/reference.png'],
       }),
     })
@@ -221,6 +240,9 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
       model: 'upstream-image-model',
       prompt: 'preserve the product',
       quality: 'high',
+      size: '2048x1152',
+      image_size: '2K',
+      aspect_ratio: '16:9',
       image_url: ['https://cdn.example.test/reference.png'],
     })
   })
