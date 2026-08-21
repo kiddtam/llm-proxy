@@ -69,7 +69,10 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
         contentType: req.headers['content-type'],
       }
 
-      if ((req.url ?? '').startsWith('/v1/images/edits')) {
+      if (
+        (req.url ?? '').startsWith('/v1/images/edits')
+        && req.headers['content-type']?.startsWith('multipart/form-data')
+      ) {
         const request = new Request('http://upstream.test', {
           method: 'POST',
           headers: { 'content-type': req.headers['content-type'] ?? '' },
@@ -196,7 +199,7 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
     assert.strictEqual(captured.length, 0)
   })
 
-  it('edit 非 multipart 请求返回 400', async () => {
+  it('edit JSON image_url 请求重写模型并保留旧渠道协议', async () => {
     captured.length = 0
     const response = await fetch(`http://127.0.0.1:${PROXY_PORT}/amztracker/v1/images/edits`, {
       method: 'POST',
@@ -204,7 +207,33 @@ describe('adapter image handlers', { timeout: 15_000 }, () => {
         authorization: 'Bearer proxy-secret',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model: 'client-image-model' }),
+      body: JSON.stringify({
+        model: 'client-image-model',
+        prompt: 'preserve the product',
+        quality: 'high',
+        image_url: ['https://cdn.example.test/reference.png'],
+      }),
+    })
+    assert.strictEqual(response.status, 200)
+    assert.strictEqual(captured.length, 1)
+    assert.strictEqual(captured[0].contentType, 'application/json')
+    assert.deepStrictEqual(captured[0].json, {
+      model: 'upstream-image-model',
+      prompt: 'preserve the product',
+      quality: 'high',
+      image_url: ['https://cdn.example.test/reference.png'],
+    })
+  })
+
+  it('edit 不支持的 content-type 返回 400', async () => {
+    captured.length = 0
+    const response = await fetch(`http://127.0.0.1:${PROXY_PORT}/amztracker/v1/images/edits`, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer proxy-secret',
+        'content-type': 'text/plain',
+      },
+      body: 'model=client-image-model',
     })
     assert.strictEqual(response.status, 400)
     assert.strictEqual(captured.length, 0)

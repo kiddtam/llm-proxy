@@ -203,36 +203,54 @@ export async function handleAdapterImageRequest(
   let upstreamBody: string | Blob
   let contentType: string
   let boundary: string | null = null
+  let jsonBody: Record<string, unknown> | null = null
 
   if (operation === 'generations') {
-    let body: Record<string, unknown>
     try {
-      body = JSON.parse(rawBody.toString('utf8')) as Record<string, unknown>
+      jsonBody = JSON.parse(rawBody.toString('utf8')) as Record<string, unknown>
     } catch {
       writeJson(res, 400, { error: { message: '请求体不是有效 JSON' } })
       return
     }
-    if (typeof body.model !== 'string' || !body.model) {
+    if (typeof jsonBody.model !== 'string' || !jsonBody.model) {
       writeJson(res, 400, { error: { message: '请求缺少 model 字段' } })
       return
     }
-    clientModel = body.model
-    upstreamBody = JSON.stringify(body)
+    clientModel = jsonBody.model
+    upstreamBody = JSON.stringify(jsonBody)
     contentType = 'application/json'
   } else {
     contentType = String(req.headers['content-type'] ?? '')
-    boundary = multipartBoundary(contentType)
-    if (!/^multipart\/form-data;/i.test(contentType) || !boundary) {
-      writeJson(res, 400, { error: { message: '图片编辑请求必须使用 multipart/form-data' } })
-      return
+    if (/^application\/json(?:;|$)/i.test(contentType)) {
+      try {
+        jsonBody = JSON.parse(rawBody.toString('utf8')) as Record<string, unknown>
+      } catch {
+        writeJson(res, 400, { error: { message: '请求体不是有效 JSON' } })
+        return
+      }
+      if (typeof jsonBody.model !== 'string' || !jsonBody.model) {
+        writeJson(res, 400, { error: { message: '请求缺少 model 字段' } })
+        return
+      }
+      clientModel = jsonBody.model
+      upstreamBody = JSON.stringify(jsonBody)
+      contentType = 'application/json'
+    } else {
+      boundary = multipartBoundary(contentType)
+      if (!/^multipart\/form-data;/i.test(contentType) || !boundary) {
+        writeJson(res, 400, {
+          error: { message: '图片编辑请求必须使用 application/json 或 multipart/form-data' },
+        })
+        return
+      }
+      const model = readMultipartField(rawBody, boundary, 'model')
+      if (!model) {
+        writeJson(res, 400, { error: { message: '请求缺少 model 字段' } })
+        return
+      }
+      clientModel = model
+      upstreamBody = new Blob([Uint8Array.from(rawBody)])
     }
-    const model = readMultipartField(rawBody, boundary, 'model')
-    if (!model) {
-      writeJson(res, 400, { error: { message: '请求缺少 model 字段' } })
-      return
-    }
-    clientModel = model
-    upstreamBody = new Blob([Uint8Array.from(rawBody)])
   }
 
   let route
@@ -251,10 +269,9 @@ export async function handleAdapterImageRequest(
     return
   }
 
-  if (operation === 'generations') {
-    const body = JSON.parse(String(upstreamBody)) as Record<string, unknown>
-    body.model = route.modelId
-    upstreamBody = JSON.stringify(body)
+  if (jsonBody) {
+    jsonBody.model = route.modelId
+    upstreamBody = JSON.stringify(jsonBody)
   } else {
     const rewritten = rewriteMultipartField(rawBody, boundary!, 'model', route.modelId)
     if (!rewritten) {
